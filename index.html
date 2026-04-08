@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webcam Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; width: 100vw; height: 100vh; }
+  video { width: 100vw; height: 100vh; object-fit: contain; display: block; }
+  #overlay {
+    position: fixed; top: 10px; left: 10px; color: #fff; font: 14px monospace;
+    background: rgba(0,0,0,0.6); padding: 10px 14px; border-radius: 6px;
+    z-index: 10; transition: opacity 0.3s; pointer-events: none;
+  }
+  #overlay.hidden { opacity: 0; }
+</style>
+</head>
+<body>
+<video id="vid" autoplay playsinline muted></video>
+<div id="overlay"></div>
+<script>
+const vid = document.getElementById('vid');
+const overlay = document.getElementById('overlay');
+let devices = [];
+let currentIdx = 0;
+let hideTimer;
+
+function showOverlay(text) {
+  overlay.textContent = text;
+  overlay.classList.remove('hidden');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => overlay.classList.add('hidden'), 3000);
+}
+
+async function getDevices() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  devices = all.filter(d => d.kind === 'videoinput');
+  const list = devices.map((d, i) => `[${i + 1}] ${d.label || 'Camera ' + (i + 1)}`).join('\n');
+  showOverlay(`${devices.length} camera(s) found. Press number to switch.\n${list}`);
+}
+
+async function switchTo(idx) {
+  if (idx < 0 || idx >= devices.length) return;
+  currentIdx = idx;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: {
+      deviceId: { exact: devices[idx].deviceId },
+      width: { ideal: 2880 },
+      height: { ideal: 1440 }
+    }
+  });
+  // stop old tracks
+  if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop());
+  vid.srcObject = stream;
+  showOverlay(`Camera ${idx + 1}: ${devices[idx].label || 'Camera ' + (idx + 1)}`);
+}
+
+document.addEventListener('keydown', (e) => {
+  const n = parseInt(e.key);
+  if (n >= 1 && n <= 9 && n <= devices.length) {
+    switchTo(n - 1);
+  }
+});
+
+(async () => {
+  // initial request to get permission
+  const initial = await navigator.mediaDevices.getUserMedia({ video: true });
+  vid.srcObject = initial;
+  await getDevices();
+  if (devices.length > 0) await switchTo(0);
+})();
+</script>
+</body>
+</html>
